@@ -1,0 +1,55 @@
+earth_pressure_balance:
+  theoretical_formula: "P_eq = gamma * h + k0 * sigma_v"
+  gamma: 18.0
+  k0: 0.5
+  safety_margin: 0.05
+  min_pressure_kpa: 50.0
+  max_pressure_kpa: 300.0
+
+disturbance_detection:
+  overpressure_threshold_ratio: 1.25
+  underpressure_threshold_ratio: 0.75
+  min_duration_seconds: 5.0
+  max_gap_seconds: 3.0
+  window_size_seconds: 10.0
+  moving_average_window: 30
+
+feature_extraction:
+  sample_rate_hz: 10
+  stat_window_seconds: 60
+  features:
+    - mean
+    - std
+    - max
+    - min
+    - p95
+    - p05
+    - rms
+    - peak_to_peak
+    - rate_of_change
+
+time_series_io:
+  binary_format:
+    header_size_bytes: 32
+    timestamp_format: "uint64"
+    value_format: "float32"
+    channel_count: 8
+    channel_names:
+      - "EP1"
+      - "EP2"
+      - "EP3"
+      - "EP4"
+      - "EP5"
+      - "EP6"
+      - "EP7"
+      - "EP8"
+    big_endian: false
+  shard:
+    max_records_per_shard: 100000
+    shard_by: "equipment_id"
+    time_partition: "1 hour"
+
+logging:
+  rotation: "500 MB"
+  retention: "30 days"
+  compression: "zip"
