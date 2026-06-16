@@ -256,12 +256,12 @@ class DisturbanceDetector:
 
     def detect_all_channels(
         self,
-        timestamps: np.ndarray,
-        chainages: Optional[np.ndarray],
+        timestamps_by_channel: Dict[int, np.ndarray],
+        chainages_by_channel: Dict[int, np.ndarray],
         channel_pressures: Dict[int, np.ndarray],
         section_info: Optional[Dict[str, Any]] = None,
-        thrust_speeds: Optional[np.ndarray] = None,
-        cutter_torques: Optional[np.ndarray] = None,
+        thrust_speeds_by_channel: Optional[Dict[int, np.ndarray]] = None,
+        cutter_torques_by_channel: Optional[Dict[int, np.ndarray]] = None,
     ) -> Dict[str, Any]:
         all_events: List[DisturbanceEvent] = []
         channel_theoreticals: Dict[int, np.ndarray] = {}
@@ -269,14 +269,30 @@ class DisturbanceDetector:
 
         for cid, pressures in channel_pressures.items():
             try:
+                ch_timestamps = timestamps_by_channel.get(cid)
+                ch_chainages = chainages_by_channel.get(cid)
+                ch_speeds = (
+                    thrust_speeds_by_channel.get(cid)
+                    if thrust_speeds_by_channel
+                    else None
+                )
+                ch_torques = (
+                    cutter_torques_by_channel.get(cid)
+                    if cutter_torques_by_channel
+                    else None
+                )
+
+                if ch_timestamps is None or len(ch_timestamps) != len(pressures):
+                    continue
+
                 events, theory, dev = self.detect_channel(
-                    timestamps,
-                    chainages,
+                    ch_timestamps,
+                    ch_chainages,
                     pressures,
                     cid,
                     section_info,
-                    thrust_speeds,
-                    cutter_torques,
+                    ch_speeds,
+                    ch_torques,
                 )
                 all_events.extend(events)
                 channel_theoreticals[cid] = theory

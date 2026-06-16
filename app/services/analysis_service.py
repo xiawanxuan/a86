@@ -120,9 +120,9 @@ class AnalysisService:
     @staticmethod
     def _organize_ep_by_channel(
         rows: List[Any],
-    ) -> Tuple[Dict[int, np.ndarray], Dict[int, np.ndarray], Dict[int, np.ndarray], np.ndarray, Optional[np.ndarray]]:
+    ) -> Tuple[Dict[int, np.ndarray], Dict[int, np.ndarray], Dict[int, np.ndarray], Dict[int, np.ndarray], Dict[int, np.ndarray]]:
         if not rows:
-            return {}, {}, {}, np.array([]), None
+            return {}, {}, {}, {}, {}
 
         channel_map: Dict[int, List[float]] = {}
         time_map: Dict[int, List[datetime]] = {}
@@ -138,28 +138,25 @@ class AnalysisService:
                 float(r.theoretical_kpa) if r.theoretical_kpa is not None else 0.0
             )
 
-        all_times = None
-        all_chainages = None
-        for cid in sorted(time_map.keys()):
-            all_times = np.array(time_map[cid])
-            all_chainages = np.array(chainage_map[cid])
-            break
-
         pressures_arr: Dict[int, np.ndarray] = {}
         theories_arr: Dict[int, np.ndarray] = {}
         deviations_arr: Dict[int, np.ndarray] = {}
+        times_arr: Dict[int, np.ndarray] = {}
+        chainages_arr: Dict[int, np.ndarray] = {}
 
         for cid in sorted(channel_map.keys()):
             p = np.array(channel_map[cid])
             pressures_arr[cid] = p
             t = np.array(theory_map[cid])
             theories_arr[cid] = t
+            times_arr[cid] = np.array(time_map[cid])
+            chainages_arr[cid] = np.array(chainage_map[cid])
             with np.errstate(divide="ignore", invalid="ignore"):
                 d = np.where(t != 0, (p - t) / t, 0.0)
             d = np.nan_to_num(d, nan=0.0)
             deviations_arr[cid] = d
 
-        return pressures_arr, theories_arr, deviations_arr, all_times, all_chainages
+        return pressures_arr, theories_arr, deviations_arr, times_arr, chainages_arr
 
     @staticmethod
     def _interpolate_tunneling_params(
@@ -262,21 +259,26 @@ class AnalysisService:
                 pressures_by_channel,
                 theories_by_channel,
                 deviations_by_channel,
-                all_times,
-                all_chainages,
+                times_by_channel,
+                chainages_by_channel,
             ) = self._organize_ep_by_channel(ep_rows)
 
-            thrust_speeds, cutter_torques = self._interpolate_tunneling_params(
-                tp_rows, all_times
-            )
+            thrust_speeds_by_channel: Dict[int, Optional[np.ndarray]] = {}
+            cutter_torques_by_channel: Dict[int, Optional[np.ndarray]] = {}
+            for cid, ch_times in times_by_channel.items():
+                speeds, torques = self._interpolate_tunneling_params(
+                    tp_rows, ch_times
+                )
+                thrust_speeds_by_channel[cid] = speeds
+                cutter_torques_by_channel[cid] = torques
 
             detection_result = disturbance_detector.detect_all_channels(
-                all_times,
-                all_chainages,
+                times_by_channel,
+                chainages_by_channel,
                 pressures_by_channel,
                 section_info,
-                thrust_speeds,
-                cutter_torques,
+                thrust_speeds_by_channel,
+                cutter_torques_by_channel,
             )
             all_events: List[DisturbanceEvent] = detection_result["events"]
 
@@ -322,17 +324,26 @@ class AnalysisService:
             balance_db_dicts: List[Dict[str, Any]] = []
 
             window_seconds = 60
-            dt = (
-                self._timedelta_seconds(all_times[-1] - all_times[0]) / len(all_times)
-                if len(all_times) > 1
-                else 1.0
-            )
-            samples_per_window = max(10, int(window_seconds / max(dt, 0.001)))
 
             for cid in sorted(pressures_by_channel.keys()):
                 pressures = pressures_by_channel[cid]
                 theories = theories_by_channel.get(cid)
+                ch_times = times_by_channel[cid]
+                ch_chainages = chainages_by_channel[cid]
+                ch_speeds = thrust_speeds_by_channel.get(cid)
+                ch_torques = cutter_torques_by_channel.get(cid)
                 n = len(pressures)
+
+                if n < 2:
+                    continue
+
+                dt = (
+                    self._timedelta_seconds(ch_times[-1] - ch_times[0]) / n
+                    if n > 1
+                    else 1.0
+                )
+                samples_per_window = max(10, int(window_seconds / max(dt, 0.001)))
+
                 for start in range(0, n, samples_per_window):
                     end = min(start + samples_per_window, n)
                     if end - start < 10:
@@ -340,24 +351,20 @@ class AnalysisService:
 
                     seg_p = pressures[start:end]
                     seg_t = theories[start:end] if theories is not None else None
-                    seg_times = all_times[start:end]
-                    seg_ch = (
-                        all_chainages[start:end]
-                        if all_chainages is not None
-                        else None
-                    )
+                    seg_times = ch_times[start:end]
+                    seg_ch = ch_chainages[start:end]
 
                     if seg_t is None or np.count_nonzero(seg_t) == 0:
                         seg_t = balance_calculator.calculate_theoretical_batch(
-                            seg_ch if seg_ch is not None else np.zeros(end - start),
+                            seg_ch,
                             (
-                                thrust_speeds[start:end]
-                                if thrust_speeds is not None
+                                ch_speeds[start:end]
+                                if ch_speeds is not None
                                 else None
                             ),
                             (
-                                cutter_torques[start:end]
-                                if cutter_torques is not None
+                                ch_torques[start:end]
+                                if ch_torques is not None
                                 else None
                             ),
                             section_info=section_info,
