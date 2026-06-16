@@ -54,5 +54,9 @@ class HyperParamsLoader:
     def ts_io(self) -> Dict[str, Any]:
         return self._params.get("time_series_io", {})
 
+    @property
+    def callback(self) -> Dict[str, Any]:
+        return self._params.get("callback_push", {})
+
 
 hyperparams = HyperParamsLoader()

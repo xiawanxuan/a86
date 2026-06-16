@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     LOG_DIR: str = "logs"
 
+    CALLBACK_ENABLED: bool = False
+    CALLBACK_URL: Optional[str] = None
+    CALLBACK_API_KEY: Optional[str] = None
+    CALLBACK_AUTH_HEADER: str = "Authorization"
+    CALLBACK_AUTH_SCHEME: str = "Bearer"
+
     @property
     def timescale_url(self) -> str:
         return (

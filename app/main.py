@@ -10,6 +10,7 @@ from app.middleware.logging_middleware import LoggingSetup, RequestLoggingMiddle
 from app.middleware.exception_handler import register_exception_handlers
 from app.db.timescale_conn import close_timescale
 from app.db.mysql_conn import close_mysql
+from app.services.callback_pusher import callback_pusher
 
 from app.api.routes_ingestion import router as ingestion_router
 from app.api.routes_analysis import router as analysis_router
@@ -27,7 +28,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     logger.info(f"时序库地址: {settings.timescale_url.split('@')[-1] if '@' in settings.timescale_url else '***'}")
     logger.info(f"台账库地址: {settings.mysql_url.split('@')[-1] if '@' in settings.mysql_url else '***'}")
 
+    await callback_pusher.start()
+
     yield
+
+    logger.info("正在关闭回调推送模块...")
+    await callback_pusher.stop()
 
     logger.info("正在关闭数据库连接...")
     await close_timescale()

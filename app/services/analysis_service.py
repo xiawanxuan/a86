@@ -1,4 +1,5 @@
 import pickle
+import asyncio
 from typing import List, Optional, Dict, Any, Tuple
 from datetime import datetime
 
@@ -20,6 +21,7 @@ from app.models.schemas import (
     DisturbanceEventSchema,
     BalanceAnalysisResultSchema,
 )
+from app.services.callback_pusher import callback_pusher
 
 
 class AnalysisService:
@@ -309,6 +311,26 @@ class AnalysisService:
                     max_deviation_ratio=e.max_deviation,
                     severity_score=e.severity_score,
                     duration_seconds=(e.end_time - e.start_time).total_seconds(),
+                    raw_pressures=(
+                        [float(p) for p in e.pressures] if len(e.pressures) else None
+                    ),
+                    raw_timestamps=(
+                        [e.start_time]  # use start/end if no timestamps
+                        if not hasattr(e, "timestamps") or e.timestamps is None or len(e.timestamps) == 0
+                        else [
+                            (
+                                datetime.fromisoformat(t.isoformat())
+                                if hasattr(t, "isoformat")
+                                else t
+                            )
+                            for t in e.timestamps
+                        ]
+                    ),
+                    raw_theoreticals=(
+                        None
+                        if e.theoreticals is None or len(e.theoreticals) == 0
+                        else [float(t) for t in e.theoreticals]
+                    ),
                 )
                 for e in all_events
             ]
@@ -433,6 +455,21 @@ class AnalysisService:
 
             if balance_db_dicts:
                 await batch_writer.save_balance_analysis(balance_db_dicts)
+
+            if disturbance_schemas and callback_pusher.enabled:
+                async def _fire_callbacks():
+                    for event_schema in disturbance_schemas:
+                        try:
+                            await callback_pusher.enqueue_alert(
+                                event=event_schema,
+                                balance_results=balance_results,
+                                equipment_id=req.equipment_id,
+                                tunnel_section_id=req.tunnel_section_id,
+                            )
+                        except Exception as e:
+                            logger.error(f"入队回调告警失败: {e}")
+
+                asyncio.create_task(_fire_callbacks())
 
             return AnalysisResponse(
                 equipment_id=req.equipment_id,

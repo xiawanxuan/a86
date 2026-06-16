@@ -53,3 +53,18 @@ logging:
   rotation: "500 MB"
   retention: "30 days"
   compression: "zip"
+
+callback_push:
+  enabled: false
+  threshold_min_duration_seconds: 30
+  threshold_min_deviation_ratio: 0.3
+  threshold_balance_index_below: 0.6
+  consecutive_window_trigger: 3
+  debounce_seconds: 300
+  retry_max_attempts: 3
+  retry_backoff_seconds: 2
+  timeout_seconds: 10
+  queue_max_size: 100
+  batch_size: 5
+  include_pressure_series: true
+  max_series_points: 100

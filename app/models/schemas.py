@@ -111,6 +111,9 @@ class DisturbanceEventSchema(BaseModel):
     max_deviation_ratio: Optional[float] = Field(None, description="最大偏差率")
     severity_score: Optional[float] = Field(None, description="严重程度评分(0-1)")
     duration_seconds: Optional[float] = Field(None, description="持续时长(s)")
+    raw_pressures: Optional[List[float]] = Field(None, description="原始土压时序(kPa)，回调推送可选携带")
+    raw_timestamps: Optional[List[datetime]] = Field(None, description="原始时间戳序列，回调推送可选携带")
+    raw_theoreticals: Optional[List[float]] = Field(None, description="原始理论土压序列(kPa)，回调推送可选携带")
 
 
 class BalanceAnalysisResultSchema(BaseModel):
